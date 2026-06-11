@@ -434,11 +434,13 @@ Examples:
 
 ---
 
-# Deployments
+# Deployments(Controls muntiple pods)
 
 Deployments are the most common way to manage Pods.
 
 Instead of directly managing Pods, we manage Deployments.
+
+we directly donot controls Pods , insted you can use deployment object to set up the desired end state
 
 ---
 
