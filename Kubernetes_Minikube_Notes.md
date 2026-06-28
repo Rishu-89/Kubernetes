@@ -437,3 +437,175 @@ kubectl rollout undo deployment/first-app --to-revision=1
 kubectl apply -f deployment.yaml
 kubectl apply -f service.yaml
 ```
+# Kubernetes Notes
+
+## 1. Delete Resources Using YAML Files
+
+Delete resources defined in a single YAML file:
+
+```bash
+kubectl delete -f deployment.yaml
+```
+
+Delete multiple YAML files:
+
+```bash
+kubectl delete -f deployment.yaml -f service.yaml
+```
+
+or
+
+```bash
+kubectl delete -f=deployment.yaml,service.yaml
+```
+
+> **Note:** `-f` stands for **file**.
+
+---
+
+## 2. Delete Resources Using Labels
+
+Instead of specifying file names, you can delete resources based on labels.
+
+Example:
+
+```bash
+kubectl delete -l group=example
+```
+
+This deletes **all resources** having the label:
+
+```yaml
+group: example
+```
+
+### Add Labels in Metadata
+
+```yaml
+metadata:
+  name: second-app
+  labels:
+    group: example
+```
+
+Then delete using:
+
+```bash
+kubectl delete -l group=example
+```
+
+---
+
+## 3. Delete Specific Resource Types Using Labels (Recommended)
+
+For safety, specify the resource types instead of deleting every resource with a label.
+
+```bash
+kubectl delete deployments,services -l group=example
+```
+
+This deletes only:
+
+* Deployments
+* Services
+
+that have the label `group=example`.
+
+---
+
+# More on Selectors
+
+Selectors can use **matchExpressions** for more advanced filtering.
+
+Example:
+
+```yaml
+selector:
+  matchExpressions:
+    - key: app
+      operator: In
+      values:
+        - second-app
+        - first-app
+```
+
+### Common Operators
+
+* `In`
+* `NotIn`
+* `Exists`
+* `DoesNotExist`
+
+Example:
+
+```yaml
+operator: In
+```
+
+means:
+
+> Select Pods whose `app` label is either `second-app` or `first-app`.
+
+---
+
+# Multiple Resources in One YAML File
+
+You can keep multiple Kubernetes resources in a single YAML file.
+
+Example:
+
+```yaml
+# Service
+apiVersion: v1
+kind: Service
+...
+
+---
+
+# Deployment
+apiVersion: apps/v1
+kind: Deployment
+...
+```
+
+The `---` separator tells Kubernetes that a new resource definition starts.
+
+### Recommended Order
+
+Although Kubernetes can create them in any order, it is a good practice to write:
+
+1. Service
+2. Deployment
+
+This ensures the Service is created before the Pods start.
+
+---
+
+# imagePullPolicy
+
+By default, Kubernetes may reuse an existing local image.
+
+To always pull the latest image from the registry, use:
+
+```yaml
+spec:
+  containers:
+    - name: second-node
+      image: rishu89656/kub-first-app
+      imagePullPolicy: Always
+```
+
+### Common Values
+
+| Value          | Description                                                                         |
+| -------------- | ----------------------------------------------------------------------------------- |
+| `Always`       | Always pull the latest image from the registry.                                     |
+| `IfNotPresent` | Pull only if the image is not available locally. *(Default for most tagged images)* |
+| `Never`        | Never pull the image; it must already exist on the node.                            |
+
+### When to use `Always`
+
+Use `imagePullPolicy: Always` when:
+
+* You push a new image with the **same tag** (e.g., `latest`).
+* You want Kubernetes to always download the newest image before starting the container.
