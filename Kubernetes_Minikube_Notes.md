@@ -290,6 +290,36 @@ Resources are defined in YAML files.
 
 # Deployment YAML
 
+
+```yaml
+apiVersion: apps/v1                         # API version for Deployment resource
+kind: Deployment                            # Creates a Deployment object
+
+metadata:
+  name: second-app-deployment               # Name of the Deployment
+
+spec:                                       # Desired state of the Deployment
+  replicas: 1                               # Number of Pod replicas to run
+
+  selector:                                 # Tells Deployment which Pods it manages
+    matchLabels:                            # Pods with these labels are managed
+      app: second-app
+      tier: backend
+
+  template:                                 # Blueprint for creating Pods
+    metadata:
+      labels:                               # Labels assigned to newly created Pods
+        app: second-app
+        tier: backend
+
+    spec:                                   # Pod specification
+      containers:                           # List of containers inside the Pod
+        - name: second-node                 # Name of the container
+          image: rishu89656/kub-first-app   # Docker image used to create the container
+```
+
+# Deployment YAML For Copy
+
 ```yaml
 apiVersion: apps/v1
 kind: Deployment
