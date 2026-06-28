@@ -316,6 +316,12 @@ spec:                                       # Desired state of the Deployment
       containers:                           # List of containers inside the Pod
         - name: second-node                 # Name of the container
           image: rishu89656/kub-first-app   # Docker image used to create the container
+          livenessProbe:                    # define how kubernetes will know that the container is up and running (optional)
+            httpGet:
+             path: /
+             port: 8080
+             probeSeconds: 5
+             initialDelaySeconds:5
 ```
 
 # Deployment YAML For Copy
