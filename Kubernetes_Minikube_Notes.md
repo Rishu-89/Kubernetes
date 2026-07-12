@@ -609,3 +609,600 @@ Use `imagePullPolicy: Always` when:
 
 * You push a new image with the **same tag** (e.g., `latest`).
 * You want Kubernetes to always download the newest image before starting the container.
+
+
+
+# Kubernetes Notes
+
+## Table of Contents
+
+- Kubernetes Volumes
+  - Local Volumes
+  - Cloud Provider Volumes
+  - `emptyDir`
+  - `hostPath`
+- Persistent Volume (PV)
+- Persistent Volume Claim (PVC)
+- PV → PVC → Pod Flow
+- Environment Variables
+  - Direct `env`
+  - ConfigMap
+- Kubernetes Networking
+- Amazon EKS
+- Useful Commands
+
+---
+
+# Kubernetes Volumes
+
+Kubernetes allows you to mount storage volumes inside containers.
+
+## Types of Volumes
+
+### 1. Local Volumes
+- Stored on the node itself.
+- Suitable for development and testing.
+
+### 2. Cloud Provider Specific Volumes
+Examples:
+- AWS EBS
+- Azure Disk
+- GCP Persistent Disk
+- CSI Drivers
+
+Used in production environments for persistent storage.
+
+---
+
+# Volume Lifetime (Important)
+
+Volume lifetime depends on the **Pod lifetime**.
+
+- Volumes survive **container restarts**
+- Volumes survive **container removal**
+- Volumes are deleted when the **Pod is deleted**
+
+---
+
+# Mounting a Volume
+
+```yaml
+containers:
+  - name: story
+    image: academind/kub-data-demo:1
+
+    volumeMounts:
+      - name: story-volume
+        mountPath: /app/story
+
+volumes:
+  - name: story-volume
+    emptyDir: {}
+```
+
+`volumeMounts`
+- Specifies where the volume is mounted inside the container.
+
+`volumes`
+- Defines the actual storage.
+
+---
+
+# Types of Kubernetes Volumes
+
+Some common volume types:
+
+- emptyDir
+- hostPath
+- PersistentVolume
+- CSI Drivers
+- AWS EBS
+- Azure Disk
+- NFS
+- Ceph
+- etc.
+
+Official documentation:
+https://kubernetes.io/docs/concepts/storage/volumes/
+
+---
+
+# emptyDir
+
+Creates an empty directory when the Pod starts.
+
+Characteristics
+
+- Exists only while the Pod exists.
+- Survives container restarts.
+- Deleted when Pod is deleted.
+- Every Pod gets its own storage.
+- Multiple replicas **do not share data**.
+
+Best for
+
+- Temporary files
+- Cache
+- Local development
+- Single replica applications
+
+Example
+
+```yaml
+volumes:
+  - name: story-volume
+    emptyDir: {}
+```
+
+---
+
+# hostPath
+
+Mounts a directory from the Kubernetes node.
+
+Characteristics
+
+- Shared only by Pods running on the same node.
+- Can access existing host files.
+- Similar to Docker Bind Mount.
+- Useful in Minikube because all components run on one machine.
+
+Example
+
+```yaml
+volumes:
+  - name: story-volume
+
+    hostPath:
+      path: /data
+      type: DirectoryOrCreate
+```
+
+`DirectoryOrCreate`
+- Creates the directory if it doesn't exist.
+
+---
+
+# Persistent Volume (PV)
+
+A Persistent Volume is storage managed independently from Pods.
+
+Advantages
+
+- Independent of Pods
+- Independent of Containers
+- Independent of Nodes
+- Can be attached/detached
+- Better for production
+
+---
+
+## host-pv.yaml
+
+```yaml
+apiVersion: v1
+kind: PersistentVolume
+
+metadata:
+  name: host-pv
+
+spec:
+  capacity:
+    storage: 1Gi
+
+  volumeMode: Filesystem
+
+  storageClassName: standard
+
+  accessModes:
+    - ReadWriteOnce
+
+  persistentVolumeReclaimPolicy: Retain
+
+  hostPath:
+    path: /data
+    type: DirectoryOrCreate
+```
+
+### Important Fields
+
+| Field | Description |
+|--------|-------------|
+| capacity | Storage size |
+| volumeMode | Filesystem or Block |
+| storageClassName | Storage class |
+| accessModes | ReadWriteOnce, ReadOnlyMany, ReadWriteMany |
+| reclaimPolicy | Retain, Delete, Recycle |
+| hostPath | Host directory |
+
+---
+
+# Persistent Volume Claim (PVC)
+
+A PVC is a request for storage.
+
+Applications should request storage using PVC rather than directly using a PV.
+
+---
+
+## host-pvc.yaml
+
+```yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+
+metadata:
+  name: host-pvc
+
+spec:
+  volumeName: host-pv
+
+  accessModes:
+    - ReadWriteOnce
+
+  storageClassName: standard
+
+  resources:
+    requests:
+      storage: 1Gi
+```
+
+---
+
+# Using PVC in Deployment
+
+```yaml
+volumes:
+  - name: story-volume
+
+    persistentVolumeClaim:
+      claimName: host-pvc
+```
+
+---
+
+# PV Flow
+
+```
+PersistentVolume (PV)
+        │
+        ▼
+PersistentVolumeClaim (PVC)
+        │
+        ▼
+        Pod
+        │
+        ▼
+Mounted Inside Container
+```
+
+---
+
+# Storage Class
+
+List available Storage Classes
+
+```bash
+kubectl get sc
+```
+
+Storage Class enables dynamic provisioning of storage.
+
+---
+
+# Apply Resources
+
+```bash
+kubectl apply -f host-pv.yaml
+kubectl apply -f host-pvc.yaml
+kubectl apply -f deployment.yaml
+```
+
+Or
+
+```bash
+kubectl apply -f .
+```
+
+---
+
+# Check PV
+
+```bash
+kubectl get pv
+```
+
+---
+
+# Check PVC
+
+```bash
+kubectl get pvc
+```
+
+---
+
+# Environment Variables
+
+Single environment variable
+
+```yaml
+containers:
+  - name: story
+
+    image: academind/kub-data-demo:1
+
+    env:
+      - name: STORY_FOLDER
+        value: "story"
+
+    volumeMounts:
+      - name: story-volume
+        mountPath: /app/story
+```
+
+Node.js
+
+```javascript
+process.env.STORY_FOLDER
+```
+
+---
+
+# ConfigMap
+
+Instead of writing many environment variables directly inside Deployment, use a ConfigMap.
+
+---
+
+## environment.yaml
+
+```yaml
+apiVersion: v1
+kind: ConfigMap
+
+metadata:
+  name: data-store-env
+
+data:
+  folder: "story"
+  APP_ENV: "development"
+  DB_HOST: "mysql-service"
+  DB_PORT: "3306"
+  LOG_LEVEL: "debug"
+```
+
+---
+
+# Using ConfigMap
+
+```yaml
+containers:
+  - name: story
+
+    image: academind/kub-data-demo:1
+
+    env:
+      - name: STORY_FOLDER
+
+        valueFrom:
+          configMapKeyRef:
+            name: data-store-env
+            key: folder
+
+    volumeMounts:
+      - name: story-volume
+        mountPath: /app/story
+```
+
+---
+
+# Kubernetes Networking
+
+## Pod-to-Pod Communication
+
+Use
+
+- ClusterIP Service
+
+Pods communicate using the service DNS name.
+
+---
+
+## External Access
+
+Use
+
+- LoadBalancer Service
+
+Allows outside users to access your application.
+
+---
+
+## ClusterIP vs LoadBalancer
+
+| ClusterIP | LoadBalancer |
+|------------|--------------|
+| Internal only | External access |
+| Pod-to-Pod communication | Internet access |
+| Default service type | Creates cloud Load Balancer |
+| Not publicly accessible | Publicly accessible |
+
+---
+
+# Amazon EKS
+
+There are three ways to run Kubernetes.
+
+---
+
+## 1. On-Premises (Custom Data Center)
+
+You manage everything.
+
+- Machines
+- Networking
+- Kubernetes Installation
+- Upgrades
+- Monitoring
+
+---
+
+## 2. Cloud Provider (Self Managed)
+
+Example
+
+AWS EC2 + Kubernetes
+
+You manage
+
+- EC2
+- Kubernetes
+- Networking
+- Load Balancers
+
+Tools
+
+- kubeadm
+- kops
+
+---
+
+## 3. Managed Kubernetes (EKS)
+
+AWS manages
+
+- Kubernetes Control Plane
+- Master Nodes
+- High Availability
+
+You manage
+
+- Worker Nodes
+- Deployments
+- Applications
+
+Example
+
+Amazon EKS
+
+---
+
+# ECS vs EKS
+
+| ECS | EKS |
+|------|-----|
+| AWS specific | Standard Kubernetes |
+| No Kubernetes knowledge required | Uses Kubernetes |
+| Vendor lock-in | Portable across clouds |
+| Simpler | More flexible |
+| AWS only | Multi-cloud compatible |
+
+---
+
+# Deploying to EKS
+
+1. Create an EKS Cluster.
+
+2. Connect local `kubectl` to the cluster.
+
+Previously:
+
+```
+kubectl
+    │
+    ▼
+Minikube
+```
+
+After configuring EKS:
+
+```
+kubectl
+    │
+    ▼
+Amazon EKS Cluster
+```
+
+3. Apply Kubernetes manifests.
+
+```bash
+kubectl apply -f .
+```
+
+---
+
+# Useful Commands
+
+```bash
+# List Storage Classes
+kubectl get sc
+
+# List Persistent Volumes
+kubectl get pv
+
+# List Persistent Volume Claims
+kubectl get pvc
+
+# Apply all manifests
+kubectl apply -f .
+
+# Get Pods
+kubectl get pods
+
+# Get Services
+kubectl get svc
+
+# Describe PV
+kubectl describe pv
+
+# Describe PVC
+kubectl describe pvc
+```
+
+---
+
+# Quick Revision
+
+### Volumes
+
+- `emptyDir` → Temporary Pod storage
+- `hostPath` → Node directory
+- `PersistentVolume` → Actual storage
+- `PersistentVolumeClaim` → Storage request
+
+---
+
+### Environment Variables
+
+- `env` → Small number of variables
+- `ConfigMap` → Multiple environment variables
+
+---
+
+### Networking
+
+- ClusterIP → Internal communication
+- LoadBalancer → External communication
+
+---
+
+### AWS
+
+- ECS → AWS-specific container orchestration
+- EKS → Managed Kubernetes service
+
+---
+
+## Important Interview Points
+
+- Volume lifetime depends on the Pod.
+- `emptyDir` is deleted when the Pod is deleted.
+- `hostPath` is similar to Docker Bind Mount.
+- Applications should use PVC instead of directly using PV.
+- Storage Classes enable dynamic provisioning.
+- ConfigMaps store non-sensitive configuration.
+- Secrets should be used for sensitive data (passwords, API keys).
+- ClusterIP is the default Service type.
+- LoadBalancer exposes applications to the internet.
+- EKS is managed Kubernetes; ECS is AWS's proprietary container service.
